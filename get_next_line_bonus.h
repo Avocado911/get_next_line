@@ -13,8 +13,20 @@
 # define BUFFER_SIZE 0
 #endif
 
+typedef struct s_stash {
+	char *buf;
+	ssize_t pos;
+	ssize_t end;
+} t_stash;
+
+typedef struct s_line {
+	char *data;
+	size_t len;
+	size_t cap;
+} t_line;
+
 char *get_next_line(int fd);
-size_t text_len(const char *text);
-char *take_chunk(char *line, char *stash);
+size_t chunk_len(const char *src, size_t max);
+int add_chunk(t_line *line, const char *src, size_t count);
 
 #endif

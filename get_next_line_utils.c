@@ -1,25 +1,5 @@
 #include "get_next_line.h"
 
-size_t text_len(const char *text) {
-	size_t len;
-
-	len = 0;
-	while (text && text[len])
-		len++;
-	return (len);
-}
-
-static size_t chunk_len(const char *text) {
-	size_t len;
-
-	len = 0;
-	while (text[len] && text[len] != '\n')
-		len++;
-	if (text[len] == '\n')
-		len++;
-	return (len);
-}
-
 static void copy_bytes(char *dst, const char *src, size_t count) {
 	size_t i;
 
@@ -30,20 +10,33 @@ static void copy_bytes(char *dst, const char *src, size_t count) {
 	}
 }
 
-char *take_chunk(char *line, char *stash) {
-	char *grown;
-	size_t old;
-	size_t add;
+size_t chunk_len(const char *src, size_t max) {
+	size_t len;
 
-	old = text_len(line);
-	add = chunk_len(stash);
-	grown = malloc(old + add + 1);
-	if (grown) {
-		copy_bytes(grown, line, old);
-		copy_bytes(grown + old, stash, add);
-		grown[old + add] = '\0';
-		copy_bytes(stash, stash + add, text_len(stash + add) + 1);
+	len = 0;
+	while (len < max && src[len] != '\n')
+		len++;
+	if (len < max)
+		len++;
+	return (len);
+}
+
+int add_chunk(t_line *line, const char *src, size_t count) {
+	char *grown;
+	size_t cap;
+
+	if (line->len + count + 1 > line->cap) {
+		cap = (line->len + count) * 2 + 1;
+		grown = malloc(cap);
+		if (!grown)
+			return (0);
+		copy_bytes(grown, line->data, line->len);
+		free(line->data);
+		line->data = grown;
+		line->cap = cap;
 	}
-	free(line);
-	return (grown);
+	copy_bytes(line->data + line->len, src, count);
+	line->len += count;
+	line->data[line->len] = '\0';
+	return (1);
 }

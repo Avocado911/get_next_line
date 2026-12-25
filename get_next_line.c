@@ -1,56 +1,55 @@
 #include "get_next_line.h"
 
-static char *new_stash(void) {
-	char *stash;
-
-	stash = malloc((size_t)BUFFER_SIZE + 1);
-	if (stash)
-		*stash = '\0';
-	return (stash);
+static int prepare(t_stash *stash) {
+	if (stash->buf)
+		return (1);
+	stash->buf = malloc(BUFFER_SIZE);
+	stash->pos = 0;
+	stash->end = 0;
+	return (stash->buf != NULL);
 }
 
-static int refill(int fd, char *stash) {
+static int refill(int fd, t_stash *stash) {
 	ssize_t got;
 
-	if (*stash)
+	if (stash->pos < stash->end)
 		return (1);
-	got = read(fd, stash, BUFFER_SIZE);
+	got = read(fd, stash->buf, BUFFER_SIZE);
 	if (got < 0)
 		return (-1);
-	stash[got] = '\0';
+	stash->pos = 0;
+	stash->end = got;
 	return (got > 0);
 }
 
-static char *drop_stash(char **stash, char *line) {
-	free(*stash);
-	*stash = NULL;
-	return (line);
+static char *finish(t_stash *stash, char *line, int state) {
+	free(stash->buf);
+	stash->buf = NULL;
+	if (state >= 0)
+		return (line);
+	free(line);
+	return (NULL);
 }
 
 char *get_next_line(int fd) {
-	static char *stash;
-	char *line;
+	static t_stash stash;
+	t_line line;
+	size_t count;
 	int state;
 
-	if (fd < 0 || BUFFER_SIZE <= 0)
+	if (fd < 0 || BUFFER_SIZE <= 0 || !prepare(&stash))
 		return (NULL);
-	if (!stash)
-		stash = new_stash();
-	if (!stash)
-		return (NULL);
-	line = NULL;
-	state = refill(fd, stash);
+	line = (t_line){0};
+	state = refill(fd, &stash);
 	while (state > 0) {
-		line = take_chunk(line, stash);
-		if (!line)
-			return (drop_stash(&stash, NULL));
-		if (line[text_len(line) - 1] == '\n')
-			return (line);
-		state = refill(fd, stash);
+		count = chunk_len(stash.buf + stash.pos,
+				stash.end - stash.pos);
+		if (!add_chunk(&line, stash.buf + stash.pos, count))
+			return (finish(&stash, line.data, -1));
+		stash.pos += count;
+		if (line.data[line.len - 1] == '\n')
+			return (line.data);
+		state = refill(fd, &stash);
 	}
-	if (state < 0) {
-		free(line);
-		line = NULL;
-	}
-	return (drop_stash(&stash, line));
+	return (finish(&stash, line.data, state));
 }
